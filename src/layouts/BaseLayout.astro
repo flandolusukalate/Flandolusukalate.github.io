@@ -3,6 +3,7 @@ import { ClientRouter } from 'astro:transitions';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import LaserBackground from '../components/LaserBackground.astro';
+import TargetFrame from '../components/TargetFrame.astro';
 import '../styles/global.css';
 import { site } from '../config';
 import { localeFromPath, localizedPath, basePath, otherLocale, translator } from '../lib/i18n';
@@ -71,6 +72,7 @@ const imageUrl = new URL(image, Astro.site);
     </main>
     <Footer />
     <LaserBackground />
+    <TargetFrame />
     <script>
       let cleanupScroll = () => {};
       const setupScroll = () => {

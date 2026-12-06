@@ -7,15 +7,16 @@ export interface LaserSettings {
   paused: boolean;
   reduced: boolean;
   compact: boolean;
+  hero: boolean;
 }
 
 const TINTS = [[0, 1], [-11.5, .77], [9.5, .95], [-53.5, .79], [39.5, .77], [16, .81], [-16.3, .92], [13.3, .96], [3, 1.01], [1, .68], [1, 1.15], [142.5, .51], [113.6, .28], [-7.5, .13], [-2.7, .32], [7.5, .81]];
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
-function palette(dark: boolean) {
+function palette(dark: boolean, hero: boolean) {
   return new Float32Array(TINTS.flatMap(([shift, strength]) => {
     const hue = (((258 + shift) % 360 + 360) % 360) / 60;
-    const saturation = clamp((dark ? .48 : .64) * strength, 0, 1);
+    const saturation = clamp((hero ? .82 : dark ? .48 : .64) * strength, 0, 1);
     const x = saturation * (1 - Math.abs(hue % 2 - 1));
     const colors = hue < 1 ? [saturation, x, 0] : hue < 2 ? [x, saturation, 0] : hue < 3 ? [0, saturation, x] : hue < 4 ? [0, x, saturation] : hue < 5 ? [x, 0, saturation] : [saturation, 0, x];
     return colors.map(value => value + 1 - saturation);
@@ -74,7 +75,7 @@ export function createLaserFlow(canvas: HTMLCanvasElement, readSettings: () => L
 
   const initialize = () => {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
-    for (const name of ['uResolution', 'uDpr', 'uScale', 'uTime', 'uBeamX', 'uSurface', 'uRadius', 'uIntro', 'uPour', 'uRun', 'uLens', 'uReveal', 'uRevealMap', 'uRevealInfo', 'uAtmosphere', 'uAmount', 'uShape', 'uExtra', 'uTheme', 'uTint']) {
+    for (const name of ['uResolution', 'uDpr', 'uScale', 'uTime', 'uBeamX', 'uSurface', 'uIntro', 'uRun', 'uLens', 'uReveal', 'uRevealMap', 'uRevealInfo', 'uAtmosphere', 'uAmount', 'uShape', 'uExtra', 'uTheme', 'uTint']) {
       uniforms[name] = gl.getUniformLocation(program, name);
     }
     gl.bindVertexArray(vao);
@@ -107,11 +108,10 @@ export function createLaserFlow(canvas: HTMLCanvasElement, readSettings: () => L
   const draw = (settings: LaserSettings) => {
     if (dirty) measure(settings);
     const scale = Math.max(.2, Math.min(width / 585, height / 507));
-    const beamX = width * (settings.compact ? .84 : .82);
-    const surfaceY = height * (settings.compact ? .42 : .52);
+    const beamX = width * (settings.hero ? (settings.compact ? .5 : .64) : settings.compact ? .84 : .82);
+    const surfaceY = height * (settings.hero ? .6 : settings.compact ? .42 : .52);
     const left = width * .16;
     const right = width * .94;
-    const radius = 16 * scale;
     const startY = -.15 * height;
     const span = surfaceY - startY + .3 * height;
     const settled = intro >= 5;
@@ -121,22 +121,13 @@ export function createLaserFlow(canvas: HTMLCanvasElement, readSettings: () => L
     const bloom = settled ? 1 : 1 - Math.exp(-5 * tau);
     const runRange = 1.5 * 250 * 1.3 + 80;
     const runFront = settled ? 100000 : tau <= 0 ? -40 : runRange * (1 - Math.exp(-1.15 * tau));
-    const pour = (reach: number) => {
-      if (settled) return [1000, 1];
-      const target = Math.min(reach, runRange * .97);
-      const elapsed = tau + Math.log(1 - target / runRange) / 1.15;
-      const ease = clamp((elapsed + .15) / .8, 0, 1);
-      return [elapsed <= 0 ? runFront - target : 1.15 * (runRange - target) * elapsed + 260 * elapsed * elapsed, ease * ease * (3 - 2 * ease)];
-    };
-    const [frontL, fillL] = pour((beamX - left) / scale);
-    const [frontR, fillR] = pour((right - beamX) / scale);
 
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(program);
     if (settings.dark !== previousDark) {
-      gl.uniform3fv(uniforms.uTint, palette(settings.dark));
+      gl.uniform3fv(uniforms.uTint, palette(settings.dark, settings.hero));
       previousDark = settings.dark;
     }
     gl.uniform2f(uniforms.uResolution, width, height);
@@ -145,9 +136,7 @@ export function createLaserFlow(canvas: HTMLCanvasElement, readSettings: () => L
     gl.uniform1f(uniforms.uTime, time);
     gl.uniform1f(uniforms.uBeamX, beamX);
     gl.uniform4f(uniforms.uSurface, left, surfaceY, right, height * 3);
-    gl.uniform1f(uniforms.uRadius, radius);
     gl.uniform3f(uniforms.uIntro, front, bloom, 0);
-    gl.uniform4f(uniforms.uPour, frontL, frontR, fillL, fillR);
     gl.uniform2f(uniforms.uRun, runFront, 0);
     gl.uniform4f(uniforms.uLens, pointerX, pointerY, 95 * scale, lensStrength);
     gl.activeTexture(gl.TEXTURE0);
@@ -156,10 +145,12 @@ export function createLaserFlow(canvas: HTMLCanvasElement, readSettings: () => L
     gl.uniform4f(uniforms.uRevealMap, 1, 1, 0, 0);
     gl.uniform2f(uniforms.uRevealInfo, 1, 0);
     gl.uniform1f(uniforms.uAtmosphere, settled ? 1 : .3 + .7 * bloom);
-    gl.uniform4f(uniforms.uAmount, settings.dark ? 1.3 : 1.5, settings.compact ? .06 : .16, settings.compact ? .2 : .55, .9);
-    gl.uniform4f(uniforms.uShape, 1.1, 1.25, 1.5, .7);
+    gl.uniform4f(uniforms.uAmount, settings.hero ? 1.4 : settings.dark ? .95 : 1.2, settings.compact ? .06 : .16, settings.hero ? .8 : settings.compact ? .2 : .55, .9);
+    gl.uniform4f(uniforms.uShape, settings.hero ? .8 : 1.1, 1.25, 1.5, 0);
     gl.uniform4f(uniforms.uExtra, .45, .18, 56.27, 21.09);
-    gl.uniform1f(uniforms.uTheme, settings.dark ? 0 : 1);
+    // The illustration itself is luminous in both themes; colored light reads
+    // more clearly on it than an additive white wash.
+    gl.uniform1f(uniforms.uTheme, settings.hero || !settings.dark ? 1 : 0);
     gl.bindVertexArray(vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     onReady(true);
@@ -196,7 +187,10 @@ export function createLaserFlow(canvas: HTMLCanvasElement, readSettings: () => L
   };
   const move = (event: PointerEvent) => {
     if (readSettings().paused || readSettings().reduced || event.pointerType === 'touch') return;
-    pointerX = event.clientX; pointerY = event.clientY; pointerInside = true;
+    const bounds = canvas.getBoundingClientRect();
+    pointerX = event.clientX - bounds.left;
+    pointerY = event.clientY - bounds.top;
+    pointerInside = pointerX >= 0 && pointerY >= 0 && pointerX <= bounds.width && pointerY <= bounds.height;
   };
   const leave = () => { pointerInside = false; };
   const lost = (event: Event) => { event.preventDefault(); onReady(false); cancelAnimationFrame(frameId); frameId = 0; };

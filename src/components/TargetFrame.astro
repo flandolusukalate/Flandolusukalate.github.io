@@ -1,0 +1,126 @@
+<!-- Four-corner lock adapted from the owner's React Bits Crosshair reference.
+     Attribution: THIRD_PARTY_NOTICES.md. No axes, coordinates or cursor replacement. -->
+<target-frame aria-hidden="true">
+  <span></span><span></span><span></span><span></span>
+</target-frame>
+
+<style>
+  target-frame {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 110;
+    pointer-events: none;
+    color: var(--purple);
+    opacity: 0;
+    transition: opacity 140ms ease-out;
+  }
+  target-frame[data-active] { opacity: .9; }
+  span {
+    position: absolute;
+    width: min(14px, 33%);
+    height: min(14px, 33%);
+    border: 0 solid currentColor;
+  }
+  span:nth-child(1) { top: 0; left: 0; border-top-width: 1.5px; border-left-width: 1.5px; }
+  span:nth-child(2) { top: 0; right: 0; border-top-width: 1.5px; border-right-width: 1.5px; }
+  span:nth-child(3) { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+  span:nth-child(4) { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+  @media (hover: none), (pointer: coarse), print { target-frame { display: none; } }
+  @media (prefers-reduced-motion: reduce) { target-frame { transition: none; } }
+</style>
+
+<script>
+  class TargetFrame extends HTMLElement {
+    private cleanup?: () => void;
+
+    connectedCallback() {
+      this.cleanup?.();
+      const controller = new AbortController();
+      const { signal } = controller;
+      const fine = matchMedia('(hover: hover) and (pointer: fine)');
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+      let target: Element | null = null;
+      let pointer: { x: number; y: number } | null = null;
+      let box: { x: number; y: number; w: number; h: number } | null = null;
+      let raf = 0;
+      let last = 0;
+      let trackUntil = 0;
+      const observer = new ResizeObserver(() => wake());
+
+      const pick = () => {
+        if (!pointer || !fine.matches || document.hidden) return null;
+        const found = document.elementFromPoint(pointer.x, pointer.y)
+          ?.closest('a[href], button, [data-crosshair-target]');
+        if (!found || found.closest('[inert], [aria-disabled="true"]') || found.matches(':disabled')) return null;
+        return found;
+      };
+      const retarget = () => {
+        const next = pick();
+        if (next !== target) {
+          observer.disconnect();
+          target = next;
+          if (target) observer.observe(target);
+          // Follow the site's existing short hover transforms until they settle.
+          trackUntil = performance.now() + 350;
+        }
+        this.toggleAttribute('data-active', Boolean(target));
+      };
+      const tick = (now: number) => {
+        raf = 0;
+        retarget();
+        if (!target) { box = null; return; }
+        const rect = target.getBoundingClientRect();
+        if (!rect.width || !rect.height) { hide(); return; }
+        const goal = { x: rect.left - 6, y: rect.top - 6, w: rect.width + 12, h: rect.height + 12 };
+        const follow = reduced.matches ? 1 : 1 - Math.exp(-Math.min(now - last, 50) / 85);
+        last = now;
+        if (!box) box = { ...goal };
+        let distance = 0;
+        for (const key of ['x', 'y', 'w', 'h'] as const) {
+          box[key] += (goal[key] - box[key]) * follow;
+          distance += Math.abs(goal[key] - box[key]);
+        }
+        this.style.transform = `translate3d(${box.x}px, ${box.y}px, 0)`;
+        this.style.width = `${box.w}px`;
+        this.style.height = `${box.h}px`;
+        if (distance > .1 || now < trackUntil) raf = requestAnimationFrame(tick);
+      };
+      const wake = () => {
+        if (raf || !pointer || document.hidden) return;
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      };
+      const hide = () => {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        pointer = null;
+        target = null;
+        box = null;
+        observer.disconnect();
+        this.removeAttribute('data-active');
+      };
+      const move = (event: PointerEvent) => {
+        if (event.pointerType !== 'mouse' || !fine.matches) { hide(); return; }
+        pointer = { x: event.clientX, y: event.clientY };
+        wake();
+      };
+      document.addEventListener('pointermove', move, { passive: true, signal });
+      document.addEventListener('pointerdown', move, { passive: true, signal });
+      document.addEventListener('pointerout', event => { if (!event.relatedTarget) hide(); }, { signal });
+      document.addEventListener('pointercancel', hide, { signal });
+      document.addEventListener('keydown', hide, { signal });
+      document.addEventListener('visibilitychange', hide, { signal });
+      window.addEventListener('blur', hide, { signal });
+      window.addEventListener('scroll', wake, { capture: true, passive: true, signal });
+      window.addEventListener('resize', wake, { passive: true, signal });
+      fine.addEventListener('change', hide, { signal });
+      reduced.addEventListener('change', wake, { signal });
+      this.cleanup = () => { controller.abort(); hide(); this.cleanup = undefined; };
+    }
+
+    disconnectedCallback() { this.cleanup?.(); }
+  }
+
+  if (!customElements.get('target-frame')) customElements.define('target-frame', TargetFrame);
+</script>

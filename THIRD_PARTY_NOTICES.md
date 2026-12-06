@@ -1,8 +1,10 @@
 # Third-party notices
 
-## React Bits — LaserFlow
+## React Bits — LaserFlow and Crosshair
 
 The LaserFlow shader in `src/lib/laser-flow/shaders.ts` is derived from the component supplied by the project owner. The native Astro renderer adapts its tint, illumination and flow calculations for this website.
+
+`src/components/TargetFrame.astro` adapts the four-corner target lock, spacing and smoothing from the owner's supplied Crosshair component. It uses a native Astro custom element and four CSS corners, omitting axes, coordinate labels, click pulses and cursor hiding.
 
 Source: https://github.com/DavidHDev/react-bits
 License source: https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md

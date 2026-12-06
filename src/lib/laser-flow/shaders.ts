@@ -17,9 +17,7 @@ uniform float uScale;
 uniform float uTime;
 uniform float uBeamX;
 uniform vec4 uSurface;
-uniform float uRadius;
 uniform vec3 uIntro;
-uniform vec4 uPour;
 uniform vec2 uRun;
 uniform vec4 uLens;
 uniform sampler2D uReveal;
@@ -78,50 +76,6 @@ float sq(float x) {
   return x * x;
 }
 
-float roundBox(vec2 p, vec2 b, float r) {
-  vec2 q = abs(p) - b + r;
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-
-vec3 spill(float e, float fall, float strength, float front, float t, out vec3 glow) {
-  glow = vec3(0.0);
-  if (strength < 0.0005) return vec3(0.0);
-  float f = max(fall, 0.0);
-  float d = max(e, 0.0);
-  float u = d / (6.0 + 0.28 * f);
-  float start = smoothstep(-6.0, 12.0, fall);
-  float fade = exp(-sq(max(f - 125.0, 0.0) / 40.0));
-  float streak = 0.88 + 0.24 * noise(vec2(u * 6.0, f / 22.0 - t * 1.7));
-  float bright = pow(strength, 1.5);
-  float soft = sqrt(strength);
-  float warmth = smoothstep(90.0, 130.0, f);
-  vec3 coreK = mix(WHITE, WARM, warmth * exp(-d / 9.0));
-  float core = mix(9.0, 2.6, warmth) * exp(-sq(d / (3.5 + 0.04 * f))) * exp(-sq(max(f - 130.0, 0.0) / 38.0));
-  float wall = 24.0 * exp(-sq(d / 1.1)) * exp(-sq(max(f - 100.0, 0.0) / 30.0));
-  float bandCenter = 0.7 - 0.3 * smoothstep(30.0, 110.0, f);
-  float offset = u - bandCenter;
-  float decay = (1.05 - bandCenter) / 1.31;
-  float profile = offset < 0.0 ? exp(-sq(offset / 0.3)) : exp(-offset / decay);
-  profile *= 1.0 - smoothstep(1.0, 1.4, u);
-  vec3 bandA = mix(CYAN, PINK, smoothstep(50.0, 75.0, f));
-  bandA = mix(bandA, LILAC, smoothstep(100.0, 125.0, f));
-  vec3 bandB = mix(SKY, PURPLE, smoothstep(50.0, 75.0, f));
-  vec3 fanK = mix(bandA, bandB, smoothstep(0.06, 0.18, offset));
-  fanK = mix(fanK, DEEP, smoothstep(0.22, 0.42, offset));
-  vec3 thread = WHITE * wall * bright + coreK * core * streak * bright;
-  glow += fanK * 4.5 * profile * fade * streak * bright;
-  glow += MIST * 0.7 * exp(-max(u - 1.0, 0.0) / 0.9) * smoothstep(0.7, 1.2, u) * fade * soft;
-  glow += EMBER * 0.35 * exp(-sq((f - 165.0) / 22.0)) * exp(-d / 25.0) * bright;
-  float lag = u * (6.0 + 0.28 * f) * 0.35;
-  float reveal = 1.0 - smoothstep(front - 70.0, front + 8.0, f + lag);
-  glow *= start * reveal;
-  return thread * start * reveal;
-}
-
-vec3 easeLight(vec3 light, float amount) {
-  return -log(max(1.0 - amount * (1.0 - exp(-light)), vec3(0.0001)));
-}
-
 void main() {
   vec2 frag = vec2(gl_FragCoord.x, uResolution.y * uDpr - gl_FragCoord.y) / uDpr;
   vec2 p = frag / uScale;
@@ -130,13 +84,11 @@ void main() {
   float sl = uSurface.x / uScale;
   float sy = uSurface.y / uScale;
   float sr = uSurface.z / uScale;
-  float sb = uSurface.w / uScale;
-  float radius = uRadius / uScale;
   float dx = p.x - bx;
   float adx = abs(dx);
   float h = sy - p.y;
   float hp = max(h, 0.0);
-  float above = smoothstep(-0.5, 0.5, h);
+  float above = smoothstep(-35.0, 20.0, h);
   float side = smoothstep(-24.0, 24.0, dx);
   vec3 sideK = mix(mix(LAVENDER, LEFT, smoothstep(40.0, 140.0, adx)), RIGHT, side);
   float beamWidth = uShape.x;
@@ -152,20 +104,19 @@ void main() {
   float flowMask = (1.0 - smoothstep(0.75 * spread, 1.1 * spread, adx)) * runMask;
   float edgeMask = (1.0 - smoothstep(0.8 * spread, 1.25 * spread, adx)) * runMask;
   float bloom = uIntro.y;
-  vec2 center = vec2((sl + sr) * 0.5, (sy + sb) * 0.5);
-  vec2 halfSize = vec2((sr - sl) * 0.5, (sb - sy) * 0.5);
-  float sd = roundBox(p - center, halfSize, radius);
-  float outline = max(sd, 0.0);
-  float below = max(p.y - sy - radius, 0.0);
-  float hug = smoothstep(-0.5, 0.5, sd) * exp(-sq(below / 14.0));
-  float hugWide = smoothstep(-0.5, 0.5, sd) * exp(-sq(below / 40.0));
+  // Ambient light has no solid surface to occlude it. A smooth distance field
+  // lets the flare dissolve through its focus instead of outlining a dark card.
+  float outline = sqrt(h * h + 64.0) - 8.0;
+  float below = max(-h, 0.0);
+  float hug = exp(-sq(below / 55.0));
+  float hugWide = exp(-sq(below / 90.0));
 
   vec3 col = vec3(0.0);
 
   float breathe = 1.0 + uExtra.x * (0.12 * sin(t * 1.5708) + 0.08 * (noise(vec2(t * 0.5, 3.0)) - 0.5));
 
   float front = uIntro.x / uScale;
-  float drop = smoothstep(front + 10.0, front - 110.0, p.y);
+  float drop = 1.0 - smoothstep(front - 110.0, front + 10.0, p.y);
   float falling = 1.0 - smoothstep(sy - 24.0, sy, front);
   float top = mix(0.3, 1.0, smoothstep(0.0, 0.3 * sy, p.y));
   float beamCore = 24.0 * exp(-adx / (2.0 * beamWidth));
@@ -177,12 +128,12 @@ void main() {
 
   float psi = adx * (outline + 1.0);
   float rise = max(hp - 17.9 * flare, 0.0);
-  float skirtAmp = 16.6 * (exp(-sq(rise / (11.8 * flare))) + 0.3 * exp(-rise / (60.0 * flare)));
+  float skirtAmp = 7.0 * (exp(-sq(rise / (11.8 * flare))) + 0.3 * exp(-rise / (60.0 * flare)));
   float skirtSpread = mix(134.0, 155.0, side) * breathe * flare * flare * mix(0.35, 1.0, min(bloom, 1.0)) * max(bloom, 1.0);
   float skirt = skirtAmp * exp(-psi / skirtSpread) * exp(-sq(adx / (max(layerLen, 60.0 * sqrt(uShape.z)) * 1.48))) * hug;
   col += sideK * skirt * flowMask * min(bloom, 1.0);
 
-  float layer = 12.0 * exp(-adx / layerLen) * exp(-outline / (0.19 * layerLen)) * (1.0 + 0.4 * bead);
+  float layer = 4.0 * exp(-adx / layerLen) * exp(-outline / (0.19 * layerLen)) * (1.0 + 0.4 * bead);
   col += sideK * layer * hug * flowMask * min(bloom, 1.0);
   float washMask = smoothstep(sl - 60.0, sl + 6.0, p.x) * (1.0 - smoothstep(sr - 6.0, sr + 45.0, p.x));
   float wash = 1.4 * exp(-adx / 100.0) * exp(-outline / 30.0);
@@ -209,25 +160,8 @@ void main() {
   float lineBright = mix(0.35, 1.0, hash(vec2(lineIndex, 4.0)));
   col += mix(sideK, WHITE, 0.6) * lineShape * lineOn * lineFlow * lineEnvelope * lineBright * 2.6 * uAmount.w * min(bloom, 1.0);
 
-  float edgeGlow = 22.8 * exp(-sq(adx / (150.0 * uShape.z))) * edgeMask * (1.0 + 0.9 * bead);
-  float onTop = 1.0 - smoothstep(sy + radius, sy + radius + 10.0, p.y);
-  float edgeLine = (exp(-sq(max(sd, 0.0) / 0.9)) + 0.12 * exp(-max(sd, 0.0) / 3.0)) * edgeGlow * onTop;
-  col += mix(sideK, WHITE, 0.6) * edgeLine * min(bloom, 1.0);
-
-  float pour = uShape.w;
-  float baseline = exp(-sq(130.0 / 150.0));
-  float strengthR = exp(-sq(reachR / (150.0 * uShape.z))) * (1.0 - smoothstep(0.8 * spread, 1.25 * spread, reachR)) / baseline * pour;
-  float strengthL = exp(-sq(reachL / (150.0 * uShape.z))) * (1.0 - smoothstep(0.8 * spread, 1.25 * spread, reachL)) / baseline * pour;
-  float fallY = p.y - sy - 0.3 * radius;
-  float rightHalf = smoothstep(center.x - 4.0, center.x + 4.0, p.x);
-  float haloR = exp(-length(p - vec2(sr - 0.3 * radius, sy + 0.3 * radius)) / 40.0) * sqrt(strengthR);
-  float haloL = exp(-length(p - vec2(sl + 0.3 * radius, sy + 0.3 * radius)) / 40.0) * sqrt(strengthL);
-  vec3 glowR;
-  vec3 glowL;
-  col += spill(sd, fallY, strengthR, uPour.y, t, glowR) * rightHalf;
-  col += spill(sd, fallY, strengthL, uPour.x, t, glowL) * (1.0 - rightHalf);
-  col += easeLight(glowR * rightHalf + NAVY * 0.9 * haloR, uPour.w);
-  col += easeLight(glowL * (1.0 - rightHalf) + NAVY * 0.9 * haloL, uPour.z);
+  float focalGlow = 0.65 * exp(-sq(adx / (100.0 * uShape.z))) * edgeMask;
+  col += mix(sideK, WHITE, 0.4) * exp(-sq(h / 18.0)) * focalGlow * min(bloom, 1.0);
 
   vec2 toLens = frag - uLens.xy;
   float lens = exp(-dot(toLens, toLens) / sq(uLens.z)) * uLens.w;
@@ -242,7 +176,7 @@ void main() {
     float density = smoothstep(0.5, 0.78, cloud);
     float lit = exp(-adx / 50.0);
     float fogMask = smoothstep(-2.0, 20.0, h);
-    float reached = smoothstep(front + 80.0, front - 40.0, p.y);
+    float reached = 1.0 - smoothstep(front - 40.0, front + 80.0, p.y);
     vec3 fog = (HAZE * 0.45 + BEAM * 6.0 * lit * reached) * density * envelope * fogMask;
     float surfaceLit = exp(-adx / (layerLen * 1.3)) * exp(-outline / 28.0) * hugWide * flowMask * washMask * min(bloom, 1.0);
     fog += sideK * 2.2 * surfaceLit * (smoothstep(0.38, 0.72, cloud) - 0.35) * fogMask;
@@ -305,7 +239,8 @@ void main() {
   }
 
   col *= uAmount.x * (1.0 + uIntro.z * 0.9 * exp(-length(vec2(dx, h * 1.6)) / 70.0));
-  col *= smoothstep(-0.75, 0.25, sd * uScale);
+  // Fade before the canvas ends so the viewport cannot become a visible edge.
+  col *= 1.0 - smoothstep(uResolution.y * 0.86, uResolution.y, frag.y);
 
   vec3 emit = 1.0 - exp(-col * mix(1.0, 0.6, uTheme));
   float peak = max(emit.r, max(emit.g, emit.b));

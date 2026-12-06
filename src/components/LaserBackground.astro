@@ -7,7 +7,7 @@ const reading = /^\/(blog|projects)\/[^/]+\/$/.test(path);
 ---
 
 <laser-background data-reading={reading ? '' : undefined}>
-  <div class="laser-scene" aria-hidden="true">
+  <div class="laser-scene" data-reading={reading ? '' : undefined} aria-hidden="true">
     <div class="laser-fallback"></div>
     <canvas class="laser-canvas"></canvas>
   </div>
@@ -40,11 +40,21 @@ const reading = /^\/(blog|projects)\/[^/]+\/$/.test(path);
       radial-gradient(ellipse 21% 7% at 82% 52%, #a38cd43d, transparent 90%),
       linear-gradient(90deg, transparent 81.7%, #ab91df30 82%, transparent 82.3%) top / 100% 52% no-repeat;
   }
-  [data-ready] .laser-canvas { opacity: 1; }
-  [data-ready] .laser-fallback { opacity: 0; }
+  .laser-scene[data-ready] .laser-canvas { opacity: 1; }
+  .laser-scene[data-ready] .laser-fallback { opacity: 0; }
   :global([data-theme='dark']) .laser-scene { opacity: .76; }
-  [data-reading] .laser-scene { opacity: .24; }
-  :global([data-theme='dark']) [data-reading] .laser-scene { opacity: .3; }
+  .laser-scene[data-reading] { opacity: .24; }
+  :global([data-theme='dark']) .laser-scene[data-reading] { opacity: .3; }
+  .laser-scene[data-hero] {
+    position: absolute;
+    z-index: 0;
+    opacity: .95;
+    mask-image: linear-gradient(90deg, transparent 35%, #000 60%, #000 78%, transparent 100%);
+  }
+  :global([data-theme='dark']) .laser-scene[data-hero] { opacity: .95; }
+  .laser-scene[data-hero] .laser-fallback {
+    background: radial-gradient(ellipse 30% 18% at 64% 60%, #c7a6ff59, transparent 90%);
+  }
   .laser-toggle {
     position: fixed;
     right: max(16px, env(safe-area-inset-right));
@@ -68,7 +78,10 @@ const reading = /^\/(blog|projects)\/[^/]+\/$/.test(path);
   @media (max-width: 600px) {
     .laser-scene { opacity: .38; mask-image: linear-gradient(90deg, transparent 25%, #000 90%); }
     :global([data-theme='dark']) .laser-scene { opacity: .44; }
-    [data-reading] .laser-scene { opacity: .18; }
+    .laser-scene[data-reading] { opacity: .18; }
+    .laser-scene[data-hero] { opacity: .8; mask-image: linear-gradient(90deg, transparent 10%, #000 40%, #000 65%, transparent 95%); }
+    .laser-scene[data-hero] .laser-fallback { background-position: -14vw 0; }
+    :global([data-theme='dark']) .laser-scene[data-hero] { opacity: .8; }
     .laser-fallback { background: radial-gradient(ellipse 25% 6% at 84% 42%, #a38cd43d, transparent 90%); }
   }
   @media (prefers-reduced-motion: reduce) { .laser-toggle { display: none; } }
@@ -84,7 +97,12 @@ const reading = /^\/(blog|projects)\/[^/]+\/$/.test(path);
       this.cleanup?.();
       const canvas = this.querySelector('canvas');
       const button = this.querySelector('button');
-      if (!canvas || !button) return;
+      const scene = this.querySelector<HTMLElement>('.laser-scene');
+      if (!canvas || !button || !scene) return;
+      // One canvas per page: on home it lives with the illustration, beneath
+      // the text's gradient. Keep its fixed pause control outside the clipped hero.
+      const homeHost = document.querySelector<HTMLElement>('[data-laser-home]');
+      if (homeHost) { scene.dataset.hero = ''; homeHost.append(scene); }
       const reduced = matchMedia('(prefers-reduced-motion: reduce)');
       const compact = matchMedia('(max-width: 600px)');
       const reading = this.hasAttribute('data-reading');
@@ -98,11 +116,12 @@ const reading = /^\/(blog|projects)\/[^/]+\/$/.test(path);
         button.setAttribute('aria-label', label);
         button.title = label;
       };
-      const settings = () => ({ dark: document.documentElement.dataset.theme === 'dark', paused: paused || reading, reduced: reduced.matches, compact: compact.matches });
+      const settings = () => ({ dark: document.documentElement.dataset.theme === 'dark', paused: paused || reading, reduced: reduced.matches, compact: compact.matches, hero: Boolean(homeHost) });
       const ready = (value: boolean) => {
         if (available === value) return;
         available = value;
         this.toggleAttribute('data-ready', value);
+        scene.toggleAttribute('data-ready', value);
         controls();
       };
       let renderer: ReturnType<typeof createLaserFlow> = null;
@@ -127,6 +146,11 @@ const reading = /^\/(blog|projects)\/[^/]+\/$/.test(path);
         compact.removeEventListener('change', update);
         button.removeEventListener('click', toggle);
         canvas.removeEventListener('webglcontextrestored', start);
+        // A deliberately lost context cannot be reused on same-node reconnection.
+        canvas.replaceWith(canvas.cloneNode(false));
+        this.cleanup = undefined;
+        // Return the owned scene for a possible reconnection during navigation.
+        if (homeHost) { delete scene.dataset.hero; this.prepend(scene); }
       };
     }
 
