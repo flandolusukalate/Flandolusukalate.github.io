@@ -7,11 +7,15 @@ const t = translator(locale);
 ---
 
 <study-opening>
-  <section class="opening-stage" aria-labelledby="hero-title">
-    <div class="hero">
-      <div class="hero-art" data-laser-home>
+  <div class="opening-backdrop" aria-hidden="true">
+    <div class="hero-window hero-illustration">
+      <div class="hero-art">
         <img src="/illustrations/dragon-library-hero.webp" alt="" width="1672" height="941" fetchpriority="high" />
       </div>
+    </div>
+  </div>
+  <section class="opening-stage" aria-labelledby="hero-title">
+    <div class="hero-window">
       <div class="hero-inner">
         <div class="hero-copy">
           <span class="eyebrow-badge"><Sparkles size={14}/> Welcome to my little world</span>
@@ -40,35 +44,40 @@ const t = translator(locale);
     --stage-height: clamp(520px, calc(100svh - 109px), 1000px);
     --copy-travel: -36px;
     --image-zoom: .045;
-    display: block;
+    display: grid;
     position: relative;
     margin-top: 18px;
   }
 
-  .opening-stage {
+  .opening-stage, .opening-backdrop {
+    grid-area: 1 / 1;
+    align-self: start;
     position: relative;
     height: var(--stage-height);
   }
+  /* Paint the illustration before the shared fixed light, and the copy above it.
+     Both layers occupy the same grid cell and follow the same scroll opening. */
+  .opening-backdrop { z-index: -1; pointer-events: none; }
 
-  .hero {
+  .hero-window {
     position: absolute;
     inset: 0 0 36px;
     isolation: isolate;
     overflow: clip;
-    background: var(--bg-soft);
     clip-path: inset(0 var(--frame-inset) round var(--frame-radius));
   }
+  .hero-illustration { background: var(--bg-soft); }
 
   .hero-art { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
   .hero-art img { width: 100%; height: 100%; object-fit: cover; object-position: 65% center; }
-  .hero::before {
+  .hero-illustration::before {
     content: '';
     position: absolute;
     inset: 0;
     z-index: -1;
     background: linear-gradient(90deg, rgba(250,249,255,.97) 0%, rgba(250,249,255,.9) 35%, rgba(250,249,255,.7) 48%, rgba(250,249,255,.07) 68%, transparent 85%);
   }
-  :global([data-theme='dark']) .hero::before {
+  :global([data-theme='dark']) .hero-illustration::before {
     background: linear-gradient(90deg, rgba(23,22,38,.97), rgba(23,22,38,.87) 32%, rgba(23,22,38,.25) 72%, rgba(23,22,38,.12));
   }
 
@@ -117,7 +126,7 @@ const t = translator(locale);
 
   /* The same illustrated window opens out; the notebook then enters in normal flow. */
   @media (prefers-reduced-motion: no-preference) {
-    study-opening[data-motion] .hero {
+    study-opening[data-motion] .hero-window {
       clip-path: inset(0 calc(var(--frame-inset) * (1 - var(--opening-progress))) round calc(var(--frame-radius) * (1 - var(--opening-progress))));
     }
     study-opening[data-motion] .hero-art img {
@@ -127,7 +136,7 @@ const t = translator(locale);
       transform: translateY(calc(var(--copy-travel) * var(--opening-progress)));
     }
     study-opening[data-motion='full'] { height: calc(var(--stage-height) + 68svh); }
-    study-opening[data-motion='full'] .opening-stage { position: sticky; top: 94px; }
+    study-opening[data-motion='full'] :is(.opening-stage, .opening-backdrop) { position: sticky; top: 94px; }
     study-opening[data-motion='full'] .opening-scroll {
       bottom: 76px;
       left: calc(var(--frame-inset) + 24px);
@@ -169,10 +178,10 @@ const t = translator(locale);
       mask-image: linear-gradient(to bottom, transparent, #000 24%);
     }
     .hero-art img { object-position: 73% center; }
-    .hero::before {
+    .hero-illustration::before {
       background: linear-gradient(180deg, rgba(250,249,255,.98) 0%, rgba(250,249,255,.94) 34%, rgba(250,249,255,.28) 58%, transparent 78%);
     }
-    :global([data-theme='dark']) .hero::before {
+    :global([data-theme='dark']) .hero-illustration::before {
       background: linear-gradient(180deg, rgba(23,22,38,.98) 0%, rgba(23,22,38,.93) 34%, rgba(23,22,38,.3) 64%, rgba(23,22,38,.12));
     }
   }

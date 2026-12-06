@@ -63,13 +63,26 @@ const [posts, projects, moments] = await Promise.all([getPosts(locale), getProje
 </BaseLayout>
 
 <style>
+  .section-top .more-link {
+    padding: 4px 12px;
+    border-radius: 99px;
+    background: var(--surface);
+  }
   .home-notebook {
     position: relative;
-    z-index: 1;
     padding-top: 56px;
     border-radius: 28px 28px 0 0;
-    background: var(--bg);
     scroll-margin-top: 0;
+  }
+  /* Keep the rounded paper above the departing artwork and below the site light. */
+  .home-notebook::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--bg);
+    pointer-events: none;
   }
   @media (prefers-reduced-motion: no-preference) {
     /* Astro may insert the component's module script between these two sections. */

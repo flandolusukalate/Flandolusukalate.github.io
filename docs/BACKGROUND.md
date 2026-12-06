@@ -6,9 +6,9 @@ The public website uses the LaserFlow shader supplied by the owner from React Bi
 - `src/lib/laser-flow/renderer.ts`: WebGL setup, silver/lilac palette, beam placement, rendering budget and resource cleanup.
 - `src/lib/laser-flow/shaders.ts`: adapted LaserFlow optical shader. Attribution and the upstream license are in `THIRD_PARTY_NOTICES.md`.
 
-Interior pages place the beam's soft focus at 82% across / 52% down the viewport (84% / 42% on phones). The original rounded-card distance field, occlusion and corner spill have been removed: they produced a hard dark rectangle on otherwise empty areas. Light now dissolves on both sides of its focus and fades before the canvas edge.
+The homepage and interior pages share a single fixed viewport canvas with the same palette, beam, particles, timing and fallback. Its soft focus is at 82% across and 52% down the viewport on desktop, or 84% across and 42% down on phones. The light fades continuously through the focus and at the bottom edge.
 
-On the homepage, the same single canvas moves into the illustration's `data-laser-home` host, beneath the existing text protection gradient. Its focus is at 64% across / 60% down the artwork (50% / 60% on phones), near the book and away from the face. Colored light is used over the already luminous image in both themes. It follows the illustration's clip and scroll opening. The pause control remains outside the clipped hero. Cleanup returns the owned scene to its component before any reconnection; there is never a second homepage canvas.
+On both language versions of the homepage, the illustration and the notebook's paper background paint behind the light. Headings, buttons and cards paint above it. The illustration and its copy share the same opening animation while the beam stays in place as the reader scrolls.
 
 The animation renders at no more than 30 fps and caps the buffer at 1.6 million pixels on desktop, 600,000 on phones, and 1,920 pixels on its longest side. It stops in hidden tabs and when offscreen. Article and project detail pages render a dimmed still frame. `prefers-reduced-motion` also renders a still frame and responds to preference changes immediately.
 
@@ -22,4 +22,4 @@ The effect and its assets are local. It sends no content or credentials to an ex
 
 Check a navigation link, card and icon button in both themes; only four short corners should appear, six pixels outside the target. Move to empty space and use Tab: the decoration must disappear. Scroll beneath a stationary pointer and change routes: the frame must track the current target without leaving stale corners behind.
 
-Visual regression check: pause the animation, scroll the dark blog index to the bottom, and inspect the empty area around the beam's focus. There must be no straight horizontal cut or rounded dark corner. Also verify home → blog → home client navigation leaves exactly one `.laser-canvas`, that `.laser-scene[data-ready]` is present in the correct host, and that the pause button remains reachable after scrolling. Check desktop and phone layouts in both themes.
+Pause the background and compare home and the blog index at the same viewport size and theme. Check that the beam stays at the same position over the opening illustration and as the notebook scrolls into view. At the bottom of the dark blog index, check for a smooth glow with no hard rectangular edge. Home → blog → home navigation should leave one canvas inside `laser-background` and retain the pause preference. Check both languages, desktop and phone layouts, and light and dark themes.
