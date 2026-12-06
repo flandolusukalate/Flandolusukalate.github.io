@@ -1,0 +1,137 @@
+---
+import { Pause, Play } from 'lucide-astro';
+import { localeFromPath, basePath } from '../lib/i18n';
+const english = localeFromPath(Astro.url.pathname) === 'en';
+const path = basePath(Astro.url.pathname);
+const reading = /^\/(blog|projects)\/[^/]+\/$/.test(path);
+---
+
+<laser-background data-reading={reading ? '' : undefined}>
+  <div class="laser-scene" aria-hidden="true">
+    <div class="laser-fallback"></div>
+    <canvas class="laser-canvas"></canvas>
+  </div>
+  <button class="laser-toggle" type="button" hidden
+    data-pause-label={english ? 'Pause background animation' : '暂停背景动画'}
+    data-play-label={english ? 'Play background animation' : '播放背景动画'}
+    aria-label={english ? 'Pause background animation' : '暂停背景动画'}>
+    <Pause class="laser-pause" size={16} aria-hidden="true" />
+    <Play class="laser-play" size={16} aria-hidden="true" />
+  </button>
+</laser-background>
+
+<style>
+  laser-background { display: contents; }
+  .laser-scene {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+    contain: strict;
+    opacity: .65;
+    /* The light lives in the margins; the central reading surface stays quiet. */
+    mask-image: linear-gradient(90deg, transparent 5%, #0003 45%, #000 74%);
+  }
+  .laser-canvas, .laser-fallback { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .laser-canvas { display: block; opacity: 0; }
+  .laser-fallback {
+    background:
+      radial-gradient(ellipse 21% 7% at 82% 52%, #a38cd43d, transparent 90%),
+      linear-gradient(90deg, transparent 81.7%, #ab91df30 82%, transparent 82.3%) top / 100% 52% no-repeat;
+  }
+  [data-ready] .laser-canvas { opacity: 1; }
+  [data-ready] .laser-fallback { opacity: 0; }
+  :global([data-theme='dark']) .laser-scene { opacity: .76; }
+  [data-reading] .laser-scene { opacity: .24; }
+  :global([data-theme='dark']) [data-reading] .laser-scene { opacity: .3; }
+  .laser-toggle {
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--surface-solid);
+    color: var(--text-muted);
+    transition: color .2s, border-color .2s;
+  }
+  .laser-toggle:hover { color: var(--purple-dark); border-color: var(--purple); }
+  .laser-toggle[hidden], .laser-toggle :global(.laser-play) { display: none; }
+  [data-paused] .laser-toggle :global(.laser-pause) { display: none; }
+  [data-paused] .laser-toggle :global(.laser-play) { display: block; }
+  @media (max-width: 600px) {
+    .laser-scene { opacity: .38; mask-image: linear-gradient(90deg, transparent 25%, #000 90%); }
+    :global([data-theme='dark']) .laser-scene { opacity: .44; }
+    [data-reading] .laser-scene { opacity: .18; }
+    .laser-fallback { background: radial-gradient(ellipse 25% 6% at 84% 42%, #a38cd43d, transparent 90%); }
+  }
+  @media (prefers-reduced-motion: reduce) { .laser-toggle { display: none; } }
+</style>
+
+<script>
+  import { createLaserFlow } from '../lib/laser-flow/renderer';
+
+  class LaserBackground extends HTMLElement {
+    private cleanup?: () => void;
+
+    connectedCallback() {
+      this.cleanup?.();
+      const canvas = this.querySelector('canvas');
+      const button = this.querySelector('button');
+      if (!canvas || !button) return;
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+      const compact = matchMedia('(max-width: 600px)');
+      const reading = this.hasAttribute('data-reading');
+      let paused = false;
+      try { paused = localStorage.getItem('flandolu-background-paused') === 'true'; } catch {}
+      let available = false;
+      const controls = () => {
+        this.toggleAttribute('data-paused', paused);
+        button.hidden = reading || reduced.matches || !available;
+        const label = (paused ? button.dataset.playLabel : button.dataset.pauseLabel) || '';
+        button.setAttribute('aria-label', label);
+        button.title = label;
+      };
+      const settings = () => ({ dark: document.documentElement.dataset.theme === 'dark', paused: paused || reading, reduced: reduced.matches, compact: compact.matches });
+      const ready = (value: boolean) => {
+        if (available === value) return;
+        available = value;
+        this.toggleAttribute('data-ready', value);
+        controls();
+      };
+      let renderer: ReturnType<typeof createLaserFlow> = null;
+      const start = () => { renderer?.dispose(); renderer = createLaserFlow(canvas, settings, ready); controls(); };
+      const update = () => { controls(); renderer?.update(); };
+      const toggle = () => {
+        paused = !paused;
+        try { localStorage.setItem('flandolu-background-paused', String(paused)); } catch {}
+        update();
+      };
+      const theme = new MutationObserver(update);
+      theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      reduced.addEventListener('change', update);
+      compact.addEventListener('change', update);
+      button.addEventListener('click', toggle);
+      canvas.addEventListener('webglcontextrestored', start);
+      start();
+      this.cleanup = () => {
+        renderer?.dispose(true);
+        theme.disconnect();
+        reduced.removeEventListener('change', update);
+        compact.removeEventListener('change', update);
+        button.removeEventListener('click', toggle);
+        canvas.removeEventListener('webglcontextrestored', start);
+      };
+    }
+
+    disconnectedCallback() { this.cleanup?.(); }
+  }
+
+  if (!customElements.get('laser-background')) customElements.define('laser-background', LaserBackground);
+</script>

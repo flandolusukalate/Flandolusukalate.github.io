@@ -37,6 +37,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 112px; }
 body {
+  isolation: isolate;
   margin: 0;
   min-height: 100vh;
   background: var(--bg);
@@ -68,10 +69,6 @@ svg { flex-shrink: 0; }
 .serif { font-family: Georgia, 'Times New Roman', 'Noto Serif SC', serif; }
 .skip-link { position: fixed; top: -80px; left: 12px; z-index: 999; padding: 10px 18px; background: var(--surface-solid); border-radius: 12px; }
 .skip-link:focus { top: 12px; }
-.global-orbit { position: fixed; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; z-index: 0; box-shadow: 0 0 18px 6px rgba(199,167,244,.28); opacity: .48; animation: twinkle 5s ease-in-out infinite; }
-.orbit-one { left: 4.5%; top: 18%; }
-.orbit-two { right: 8%; top: 42%; animation-delay: 2.2s; }
-@keyframes twinkle { 0%,100% { opacity: .22; transform: scale(.8); } 50% { opacity: .65; transform: scale(1.2); } }
 
 /* Navigation */
 .site-header { position: sticky; top: 0; z-index: 90; padding: 15px 24px 0; }
@@ -160,8 +157,7 @@ html[data-theme='dark'] .moon-icon { display: none; }
 .project-actions a:hover { text-decoration: underline; }
 
 /* Interior pages */
-.page-hero { margin-top: -24px; min-height: 285px; display: flex; align-items: center; border-bottom: 1px solid var(--line); position: relative; overflow: hidden; background: linear-gradient(90deg, var(--bg), transparent), url('/illustrations/magic-book-library.webp') center 33% / cover; }
-.page-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--bg) 5%, color-mix(in srgb, var(--bg) 80%, transparent) 37%, rgba(250,249,255,.1) 100%); }
+.page-hero { margin-top: -24px; min-height: 285px; display: flex; align-items: center; border-bottom: 1px solid var(--line); position: relative; overflow: hidden; background: linear-gradient(90deg, var(--bg), transparent 75%); }
 .page-hero-content { position: relative; z-index: 1; padding-block: 60px 48px; }
 .page-hero h1 { font: 700 clamp(43px,5vw,64px)/1.1 Georgia, 'Noto Serif SC', serif; margin: 4px 0 10px; color: var(--purple-dark); }
 .page-hero p { max-width: 570px; margin: 0; color: var(--text-muted); font-size: 15px; }
